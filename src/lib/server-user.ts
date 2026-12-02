@@ -44,6 +44,14 @@ export async function getUserContext(
   return { userId, settings: settings ?? null };
 }
 
+/** Names the failures the user can fix themselves: a refused key, or an account without credit. */
+function aiFailure(provider: string, status: number, body: string) {
+  console.error(`${provider} error`, status, body);
+  if (status === 401 || status === 403) return { error: "ai_key_rejected", status: 400 };
+  if (status === 429 || /credit|quota|billing/i.test(body)) return { error: "ai_no_credit", status: 400 };
+  return { error: "ai_error", status: 502 };
+}
+
 type Msg = { role: "user" | "assistant"; content: string };
 
 /** Calls the user's own Claude, ChatGPT or Mistral key. */
@@ -67,8 +75,7 @@ export async function callUserAI(
       }),
     });
     if (!r.ok) {
-      console.error("Mistral error", r.status, await r.text());
-      return { error: "ai_error", status: 502 };
+      return aiFailure("Mistral", r.status, await r.text());
     }
     const d = (await r.json()) as { choices?: Array<{ message?: { content?: string } }> };
     return { text: (d.choices?.[0]?.message?.content ?? "").trim() };
@@ -85,8 +92,7 @@ export async function callUserAI(
       }),
     });
     if (!r.ok) {
-      console.error("OpenAI error", r.status, await r.text());
-      return { error: "ai_error", status: 502 };
+      return aiFailure("OpenAI", r.status, await r.text());
     }
     const d = (await r.json()) as { choices?: Array<{ message?: { content?: string } }> };
     return { text: (d.choices?.[0]?.message?.content ?? "").trim() };
@@ -102,8 +108,7 @@ export async function callUserAI(
     body: JSON.stringify({ model: "claude-sonnet-4-6", max_tokens: maxTokens, system, messages }),
   });
   if (!r.ok) {
-    console.error("Anthropic error", r.status, await r.text());
-    return { error: "ai_error", status: 502 };
+    return aiFailure("Anthropic", r.status, await r.text());
   }
   const d = (await r.json()) as { content?: Array<{ type: string; text?: string }> };
   return {
