@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { AppHeader, ModeTabs, PillGroup } from "@/components/Brand";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { getExtraKnowledge } from "@/lib/knowledge-store";
-import { authFetch, ERROR_HINTS } from "@/lib/auth-fetch";
+import { authFetch, ERROR_HINTS, ttsErrorMessage } from "@/lib/auth-fetch";
 import FullscreenReader from "@/components/FullscreenReader";
 
 export const Route = createFileRoute("/dire")({
@@ -257,11 +257,15 @@ function DirePage() {
         };
         await audio.play();
       } catch (err) {
+        if (playingIdRef.current === item.id) {
+          playingIdRef.current = null;
+          audioRef.current = null;
+        }
         setTtsState((s) => ({ ...s, [item.id]: "idle" }));
-        setError(ERROR_HINTS[(err as Error).message] ?? t.errorTTS);
+        setError(ttsErrorMessage(err, t.errorTTS, lang));
       }
     },
-    [voice, stopAudio, t],
+    [voice, stopAudio, t, lang],
   );
 
   const last = items[items.length - 1];

@@ -23,7 +23,14 @@ export const Route = createFileRoute("/api/tts")({
         const text = (body.text ?? "").trim();
         if (!text) return new Response("missing_params", { status: 400 });
 
-        return synthesize(voice, text);
+        const res = await synthesize(voice, text);
+        console.log("TTS", {
+          user: ctx.userId,
+          provider: voice.provider,
+          chars: text.length,
+          status: res.status,
+        });
+        return res;
       },
     },
   },

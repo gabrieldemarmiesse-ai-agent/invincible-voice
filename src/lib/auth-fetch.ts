@@ -14,3 +14,21 @@ export const ERROR_HINTS: Record<string, string> = {
   voice_text_too_long:
     "Ce message dépasse 1 500 caractères, la limite de l'offre gratuite Gradium. Raccourcissez-le ou passez à une offre payante.",
 };
+
+/** Tells apart a refused generation, an unreachable site and a browser that could not play the sound. */
+export function ttsErrorMessage(err: unknown, fallback: string, lang: "fr" | "en") {
+  const message = err instanceof Error ? err.message : "";
+  if (ERROR_HINTS[message]) return ERROR_HINTS[message];
+  if (typeof DOMException !== "undefined" && err instanceof DOMException) {
+    return lang === "fr"
+      ? `Le son a bien été généré, mais votre navigateur n'a pas pu le lire (${err.name}). Touchez « Lire » à nouveau.`
+      : `The sound was generated, but your browser could not play it (${err.name}). Tap "Play" again.`;
+  }
+  if (err instanceof TypeError) {
+    return lang === "fr"
+      ? "Le site n'a pas pu être joint. Vérifiez votre connexion ou désactivez votre bloqueur de contenu."
+      : "The site could not be reached. Check your connection or turn off your content blocker.";
+  }
+  const code = /^[a-z_]{3,40}$/.test(message) ? ` (${message})` : "";
+  return fallback + code;
+}

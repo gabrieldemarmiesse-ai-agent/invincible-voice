@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { AppHeader, ModeTabs, PillGroup } from "@/components/Brand";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { getExtraKnowledge } from "@/lib/knowledge-store";
-import { authFetch, ERROR_HINTS } from "@/lib/auth-fetch";
+import { authFetch, ERROR_HINTS, ttsErrorMessage } from "@/lib/auth-fetch";
 import { recordWav } from "@/lib/record-wav";
 import FullscreenReader from "@/components/FullscreenReader";
 
@@ -287,18 +287,22 @@ function Index() {
         };
         await audio.play();
       } catch (err) {
+        if (playingIdRef.current === msg.id) {
+          playingIdRef.current = null;
+          audioRef.current = null;
+        }
         setTtsState((s) => ({ ...s, [msg.id]: "idle" }));
         setMessages((cur) => [
           ...cur,
           {
             id: genId(),
             role: "assistant",
-            content: ERROR_HINTS[(err as Error).message] ?? t.errorTTS,
+            content: ttsErrorMessage(err, t.errorTTS, lang),
           },
         ]);
       }
     },
-    [voice, stopAudio, t],
+    [voice, stopAudio, t, lang],
   );
 
   const startEdit = (msg: Message) => setEditing((e) => ({ ...e, [msg.id]: msg.content }));
