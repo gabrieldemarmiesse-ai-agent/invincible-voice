@@ -11,11 +11,13 @@ export const Route = createFileRoute("/api/voices")({
         const ctx = await getUserContext(request);
         if (ctx instanceof Response) return ctx;
         const voice = activeVoice(ctx.settings);
-        if (!voice) return jsonResponse({ error: "no_voice" }, 400);
+        if (voice.provider === "phonon") {
+          return jsonResponse({ provider: "phonon", voice_id: voice.voiceId, clone: voice.clone });
+        }
 
         const name = await voiceName(voice);
         if (!name) return jsonResponse({ error: "upstream_error" }, 502);
-        return jsonResponse({ voice_id: voice.voiceId, name });
+        return jsonResponse({ provider: voice.provider, voice_id: voice.voiceId, name });
       },
     },
   },

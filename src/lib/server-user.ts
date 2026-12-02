@@ -1,4 +1,4 @@
-import { createClient } from "@supabase/supabase-js";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
 
 export type UserSettings = Database["public"]["Tables"]["user_settings"]["Row"];
@@ -18,10 +18,15 @@ export function jsonResponse(body: unknown, status = 200) {
   });
 }
 
+export type UserContext = {
+  userId: string;
+  settings: UserSettings | null;
+  /** Acts as the caller: their own rows and their own storage folder only. */
+  supabase: SupabaseClient<Database>;
+};
+
 /** Verifies the caller's session and loads their personal settings. */
-export async function getUserContext(
-  request: Request,
-): Promise<{ userId: string; settings: UserSettings | null } | Response> {
+export async function getUserContext(request: Request): Promise<UserContext | Response> {
   const url = process.env.SUPABASE_URL;
   const key = process.env.SUPABASE_PUBLISHABLE_KEY;
   const auth = request.headers.get("authorization") ?? "";
@@ -41,7 +46,7 @@ export async function getUserContext(
     .select("*")
     .eq("user_id", userId)
     .maybeSingle();
-  return { userId, settings: settings ?? null };
+  return { userId, settings: settings ?? null, supabase };
 }
 
 /** Names the failures the user can fix themselves: a refused key, or an account without credit. */

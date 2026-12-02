@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { getExtraKnowledge } from "@/lib/knowledge-store";
 import { authFetch, ERROR_HINTS, ttsErrorMessage } from "@/lib/auth-fetch";
 import { recordWav } from "@/lib/record-wav";
+import { useSpeech } from "@/lib/use-speech";
 import FullscreenReader from "@/components/FullscreenReader";
 
 export const Route = createFileRoute("/ask")({
@@ -57,6 +58,7 @@ const LABELS = {
     fullscreenPlain: "⛶",
     close: "Fermer",
     synth: "Synthèse…",
+    download: "Téléchargement de la voix…",
     placeholder: "Posez votre question…",
     edited: "· édité",
     voiceUnavailable: "Voix non configurée, voir Paramètres",
@@ -82,6 +84,7 @@ const LABELS = {
     fullscreenPlain: "⛶",
     close: "Close",
     synth: "Synthesizing…",
+    download: "Downloading the voice…",
     placeholder: "Ask your question…",
     edited: "· edited",
     voiceUnavailable: "Voice not set up, see Settings",
@@ -106,14 +109,7 @@ function Index() {
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
-  const [voice, setVoice] = useState<{ id: string; name: string } | null>(null);
   const [fullscreen, setFullscreen] = useState<{ text: string; rotated: boolean } | null>(null);
-  const [voiceFailed, setVoiceFailed] = useState(false);
-
-  // TTS state per message
-  const [ttsState, setTtsState] = useState<Record<string, "idle" | "loading" | "playing">>({});
-  const audioRef = useRef<HTMLAudioElement | null>(null);
-  const playingIdRef = useRef<string | null>(null);
 
   // Edit state per message
   const [editing, setEditing] = useState<Record<string, string | undefined>>({});
@@ -127,42 +123,18 @@ function Index() {
 
   const t = LABELS[lang];
 
-  useEffect(() => {
-    let cancelled = false;
-    authFetch("/api/voices")
-      .then(async (r) => {
-        if (!r.ok) throw new Error("voice");
-        return r.json();
-      })
-      .then((data: { voice_id: string; name: string }) => {
-        if (!cancelled) setVoice({ id: data.voice_id, name: data.name });
-      })
-      .catch(() => {
-        if (!cancelled) setVoiceFailed(true);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+  const speech = useSpeech(lang, (err) =>
+    setMessages((cur) => [
+      ...cur,
+      { id: genId(), role: "assistant", content: ttsErrorMessage(err, t.errorTTS, lang) },
+    ]),
+  );
 
   useEffect(() => {
     if (scrollRef.current) {
       scrollRef.current.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" });
     }
   }, [messages, loading]);
-
-  const stopAudio = useCallback(() => {
-    if (audioRef.current) {
-      audioRef.current.pause();
-      audioRef.current.src = "";
-      audioRef.current = null;
-    }
-    if (playingIdRef.current) {
-      const id = playingIdRef.current;
-      setTtsState((s) => ({ ...s, [id]: "idle" }));
-      playingIdRef.current = null;
-    }
-  }, []);
 
   const sendMessage = useCallback(
     async (text: string) => {
@@ -249,62 +221,6 @@ function Index() {
     }
   };
 
-  const playTTS = useCallback(
-    async (msg: Message) => {
-      if (!voice) return;
-      if (playingIdRef.current === msg.id) {
-        stopAudio();
-        return;
-      }
-      stopAudio();
-      setTtsState((s) => ({ ...s, [msg.id]: "loading" }));
-      try {
-        const res = await authFetch("/api/tts", {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ text: msg.content, voice_id: voice.id }),
-        });
-        if (!res.ok) throw new Error(await res.text());
-        const blob = await res.blob();
-        const url = URL.createObjectURL(blob);
-        const audio = new Audio(url);
-        audioRef.current = audio;
-        playingIdRef.current = msg.id;
-        setTtsState((s) => ({ ...s, [msg.id]: "playing" }));
-        audio.onended = () => {
-          URL.revokeObjectURL(url);
-          if (playingIdRef.current === msg.id) {
-            playingIdRef.current = null;
-            audioRef.current = null;
-            setTtsState((s) => ({ ...s, [msg.id]: "idle" }));
-          }
-        };
-        audio.onerror = () => {
-          URL.revokeObjectURL(url);
-          playingIdRef.current = null;
-          audioRef.current = null;
-          setTtsState((s) => ({ ...s, [msg.id]: "idle" }));
-        };
-        await audio.play();
-      } catch (err) {
-        if (playingIdRef.current === msg.id) {
-          playingIdRef.current = null;
-          audioRef.current = null;
-        }
-        setTtsState((s) => ({ ...s, [msg.id]: "idle" }));
-        setMessages((cur) => [
-          ...cur,
-          {
-            id: genId(),
-            role: "assistant",
-            content: ttsErrorMessage(err, t.errorTTS, lang),
-          },
-        ]);
-      }
-    },
-    [voice, stopAudio, t, lang],
-  );
-
   const startEdit = (msg: Message) => setEditing((e) => ({ ...e, [msg.id]: msg.content }));
   const cancelEdit = (id: string) =>
     setEditing((e) => {
@@ -326,8 +242,8 @@ function Index() {
   return (
     <div className="flex min-h-screen flex-col">
       <AppHeader
-        voiceName={voice?.name}
-        voiceFailed={voiceFailed}
+        voiceName={speech.voiceName}
+        voiceFailed={speech.voiceFailed}
         voiceLabel={lang === "fr" ? "Voix" : "Voice"}
         unavailableLabel={t.voiceUnavailable}
       />
@@ -364,15 +280,16 @@ function Index() {
               key={m.id}
               msg={m}
               t={t}
-              voice={voice}
+              canSpeak={speech.canSpeak}
               isEditing={editing[m.id] !== undefined}
               editValue={editing[m.id] ?? ""}
               onEditChange={(v) => setEditing((e) => ({ ...e, [m.id]: v }))}
               onStartEdit={() => startEdit(m)}
               onCancelEdit={() => cancelEdit(m.id)}
               onSaveEdit={() => saveEdit(m.id)}
-              ttsState={ttsState[m.id] ?? "idle"}
-              onPlay={() => void playTTS(m)}
+              ttsState={speech.ttsState[m.id] ?? "idle"}
+              download={speech.download}
+              onPlay={() => void speech.play(m.id, m.content)}
               onFullscreen={() => setFullscreen({ text: m.content, rotated: false })}
               onFullscreenRotated={() => setFullscreen({ text: m.content, rotated: true })}
             />
@@ -454,7 +371,7 @@ function Index() {
 function MessageBubble({
   msg,
   t,
-  voice,
+  canSpeak,
   isEditing,
   editValue,
   onEditChange,
@@ -462,13 +379,14 @@ function MessageBubble({
   onCancelEdit,
   onSaveEdit,
   ttsState,
+  download,
   onPlay,
   onFullscreen,
   onFullscreenRotated,
 }: {
   msg: Message;
   t: typeof LABELS["fr"];
-  voice: { id: string; name: string } | null;
+  canSpeak: boolean;
   isEditing: boolean;
   editValue: string;
   onEditChange: (v: string) => void;
@@ -476,6 +394,7 @@ function MessageBubble({
   onCancelEdit: () => void;
   onSaveEdit: () => void;
   ttsState: "idle" | "loading" | "playing";
+  download: number | null;
   onPlay: () => void;
   onFullscreen: () => void;
   onFullscreenRotated: () => void;
@@ -525,7 +444,7 @@ function MessageBubble({
               <span className="inline-block rotate-180">{t.fullscreenLabel}</span>
             </button>
             <button type="button" onClick={onStartEdit} className="btn btn-secondary">{t.edit}</button>
-            {voice && (
+            {canSpeak && (
               <button
                 type="button"
                 onClick={onPlay}
@@ -533,7 +452,10 @@ function MessageBubble({
                 className={`btn btn-primary ${ttsState === "playing" ? "pulse-gold" : ""}`}
               >
                 {ttsState === "loading" ? (
-                  <><span className="spinner" /> {t.synth}</>
+                  <>
+                    <span className="spinner" />{" "}
+                    {download === null ? t.synth : `${t.download} ${Math.round(download * 100)} %`}
+                  </>
                 ) : ttsState === "playing" ? (
                   t.stop
                 ) : (

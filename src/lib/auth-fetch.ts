@@ -14,7 +14,10 @@ export const ERROR_HINTS: Record<string, string> = {
     "Votre clé d'IA est refusée par le fournisseur. Vérifiez-la ou remplacez-la dans les Paramètres (⚙).",
   ai_no_credit:
     "Votre compte d'IA (Claude, ChatGPT ou Mistral) n'a plus de crédit ou a atteint sa limite. Ajoutez du crédit chez le fournisseur, puis réessayez.",
-  no_voice: "Ajoutez votre clé et votre voix dans les Paramètres (⚙).",
+  phonon_not_configured:
+    "La voix intégrée n'est pas disponible sur ce site pour le moment. Vous pouvez choisir ElevenLabs ou Kyutai (Gradium) dans les Paramètres (⚙).",
+  voice_unavailable:
+    "Votre voix n'a pas pu être chargée. Vérifiez votre connexion, ou choisissez-la à nouveau dans les Paramètres (⚙).",
   voice_text_too_long:
     "Ce message dépasse 1 500 caractères, la limite de l'offre gratuite Gradium. Raccourcissez-le ou passez à une offre payante.",
 };

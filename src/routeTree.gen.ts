@@ -18,9 +18,11 @@ import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
 import { Route as ApiChatRouteImport } from './routes/api/chat'
 import { Route as ApiExpandRouteImport } from './routes/api/expand'
 import { Route as ApiGradiumVoicesRouteImport } from './routes/api/gradium-voices'
+import { Route as ApiPhononVoiceRouteImport } from './routes/api/phonon-voice'
 import { Route as ApiTranscribeRouteImport } from './routes/api/transcribe'
 import { Route as ApiTtsRouteImport } from './routes/api/tts'
 import { Route as ApiVoicesRouteImport } from './routes/api/voices'
+import { Route as ApiPhononModelFileRouteImport } from './routes/api/phonon-model.$file'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -67,6 +69,11 @@ const ApiGradiumVoicesRoute = ApiGradiumVoicesRouteImport.update({
   path: '/api/gradium-voices',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiPhononVoiceRoute = ApiPhononVoiceRouteImport.update({
+  id: '/api/phonon-voice',
+  path: '/api/phonon-voice',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiTranscribeRoute = ApiTranscribeRouteImport.update({
   id: '/api/transcribe',
   path: '/api/transcribe',
@@ -82,6 +89,11 @@ const ApiVoicesRoute = ApiVoicesRouteImport.update({
   path: '/api/voices',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiPhononModelFileRoute = ApiPhononModelFileRouteImport.update({
+  id: '/api/phonon-model/$file',
+  path: '/api/phonon-model/$file',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -93,9 +105,11 @@ export interface FileRoutesByFullPath {
   '/api/chat': typeof ApiChatRoute
   '/api/expand': typeof ApiExpandRoute
   '/api/gradium-voices': typeof ApiGradiumVoicesRoute
+  '/api/phonon-voice': typeof ApiPhononVoiceRoute
   '/api/transcribe': typeof ApiTranscribeRoute
   '/api/tts': typeof ApiTtsRoute
   '/api/voices': typeof ApiVoicesRoute
+  '/api/phonon-model/$file': typeof ApiPhononModelFileRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -107,9 +121,11 @@ export interface FileRoutesByTo {
   '/api/chat': typeof ApiChatRoute
   '/api/expand': typeof ApiExpandRoute
   '/api/gradium-voices': typeof ApiGradiumVoicesRoute
+  '/api/phonon-voice': typeof ApiPhononVoiceRoute
   '/api/transcribe': typeof ApiTranscribeRoute
   '/api/tts': typeof ApiTtsRoute
   '/api/voices': typeof ApiVoicesRoute
+  '/api/phonon-model/$file': typeof ApiPhononModelFileRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -122,9 +138,11 @@ export interface FileRoutesById {
   '/api/chat': typeof ApiChatRoute
   '/api/expand': typeof ApiExpandRoute
   '/api/gradium-voices': typeof ApiGradiumVoicesRoute
+  '/api/phonon-voice': typeof ApiPhononVoiceRoute
   '/api/transcribe': typeof ApiTranscribeRoute
   '/api/tts': typeof ApiTtsRoute
   '/api/voices': typeof ApiVoicesRoute
+  '/api/phonon-model/$file': typeof ApiPhononModelFileRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -138,9 +156,11 @@ export interface FileRouteTypes {
     | '/api/chat'
     | '/api/expand'
     | '/api/gradium-voices'
+    | '/api/phonon-voice'
     | '/api/transcribe'
     | '/api/tts'
     | '/api/voices'
+    | '/api/phonon-model/$file'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -152,9 +172,11 @@ export interface FileRouteTypes {
     | '/api/chat'
     | '/api/expand'
     | '/api/gradium-voices'
+    | '/api/phonon-voice'
     | '/api/transcribe'
     | '/api/tts'
     | '/api/voices'
+    | '/api/phonon-model/$file'
   id:
     | '__root__'
     | '/'
@@ -166,9 +188,11 @@ export interface FileRouteTypes {
     | '/api/chat'
     | '/api/expand'
     | '/api/gradium-voices'
+    | '/api/phonon-voice'
     | '/api/transcribe'
     | '/api/tts'
     | '/api/voices'
+    | '/api/phonon-model/$file'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -181,9 +205,11 @@ export interface RootRouteChildren {
   ApiChatRoute: typeof ApiChatRoute
   ApiExpandRoute: typeof ApiExpandRoute
   ApiGradiumVoicesRoute: typeof ApiGradiumVoicesRoute
+  ApiPhononVoiceRoute: typeof ApiPhononVoiceRoute
   ApiTranscribeRoute: typeof ApiTranscribeRoute
   ApiTtsRoute: typeof ApiTtsRoute
   ApiVoicesRoute: typeof ApiVoicesRoute
+  ApiPhononModelFileRoute: typeof ApiPhononModelFileRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -251,6 +277,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiGradiumVoicesRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/phonon-voice': {
+      id: '/api/phonon-voice'
+      path: '/api/phonon-voice'
+      fullPath: '/api/phonon-voice'
+      preLoaderRoute: typeof ApiPhononVoiceRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/transcribe': {
       id: '/api/transcribe'
       path: '/api/transcribe'
@@ -272,6 +305,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiVoicesRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/phonon-model/$file': {
+      id: '/api/phonon-model/$file'
+      path: '/api/phonon-model/$file'
+      fullPath: '/api/phonon-model/$file'
+      preLoaderRoute: typeof ApiPhononModelFileRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -285,9 +325,11 @@ const rootRouteChildren: RootRouteChildren = {
   ApiChatRoute: ApiChatRoute,
   ApiExpandRoute: ApiExpandRoute,
   ApiGradiumVoicesRoute: ApiGradiumVoicesRoute,
+  ApiPhononVoiceRoute: ApiPhononVoiceRoute,
   ApiTranscribeRoute: ApiTranscribeRoute,
   ApiTtsRoute: ApiTtsRoute,
   ApiVoicesRoute: ApiVoicesRoute,
+  ApiPhononModelFileRoute: ApiPhononModelFileRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

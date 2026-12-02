@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { getExtraKnowledge } from "@/lib/knowledge-store";
 import { authFetch, ERROR_HINTS, ttsErrorMessage } from "@/lib/auth-fetch";
 import FullscreenReader from "@/components/FullscreenReader";
+import { useSpeech } from "@/lib/use-speech";
 
 export const Route = createFileRoute("/dire")({
   staticData: { sitemap: true },
@@ -20,7 +21,6 @@ export const Route = createFileRoute("/dire")({
   }),
 });
 
-type TtsState = "idle" | "loading" | "playing";
 type Lang = "fr" | "en";
 type Mode = "asis" | "improve";
 
@@ -37,6 +37,7 @@ const LABELS: Record<Lang, {
   fullscreenPlain: string;
   close: string;
   synth: string;
+  download: string;
   edited: string;
   emptyHint: string;
   error: string;
@@ -56,6 +57,7 @@ const LABELS: Record<Lang, {
     fullscreenPlain: "⛶",
     close: "Fermer",
     synth: "Synthèse…",
+    download: "Téléchargement de la voix…",
     edited: "· édité",
     emptyHint: "Vos phrases apparaîtront ici.",
     error: "La phrase n'a pas pu être générée. Réessayez.",
@@ -75,6 +77,7 @@ const LABELS: Record<Lang, {
     fullscreenPlain: "⛶",
     close: "Close",
     synth: "Synthesizing…",
+    download: "Downloading the voice…",
     edited: "· edited",
     emptyHint: "Your sentences will appear here.",
     error: "The sentence could not be generated. Please try again.",
@@ -101,30 +104,10 @@ function DirePage() {
   const [lang, setLang] = useState<Lang>("fr");
   const [mode, setMode] = useState<Mode>("asis");
   const [editing, setEditing] = useState<Record<string, string | undefined>>({});
-  const [ttsState, setTtsState] = useState<Record<string, TtsState>>({});
-  const [voice, setVoice] = useState<{ id: string; name: string } | null>(null);
-  const [voiceFailed, setVoiceFailed] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [fullscreen, setFullscreen] = useState<{ text: string; rotated: boolean } | null>(null);
 
-  const audioRef = useRef<HTMLAudioElement | null>(null);
-  const playingIdRef = useRef<string | null>(null);
   const scrollRef = useRef<HTMLDivElement | null>(null);
-
-  useEffect(() => {
-    let cancelled = false;
-    authFetch("/api/voices")
-      .then((r) => (r.ok ? r.json() : Promise.reject()))
-      .then((data: { voice_id: string; name: string }) => {
-        if (!cancelled) setVoice({ id: data.voice_id, name: data.name });
-      })
-      .catch(() => {
-        if (!cancelled) setVoiceFailed(true);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
 
   useEffect(() => {
     if (scrollRef.current) {
@@ -132,20 +115,8 @@ function DirePage() {
     }
   }, [items, loading]);
 
-  const stopAudio = useCallback(() => {
-    if (audioRef.current) {
-      audioRef.current.pause();
-      audioRef.current.src = "";
-      audioRef.current = null;
-    }
-    if (playingIdRef.current) {
-      const id = playingIdRef.current;
-      setTtsState((s) => ({ ...s, [id]: "idle" }));
-      playingIdRef.current = null;
-    }
-  }, []);
-
   const t = LABELS[lang];
+  const speech = useSpeech(lang, (err) => setError(ttsErrorMessage(err, t.errorTTS, lang)));
 
   const expandWith = useCallback(async (raw: string) => {
     const trimmed = raw.trim();
@@ -219,65 +190,16 @@ function DirePage() {
     cancelEdit(id);
   };
 
-  const playTTS = useCallback(
-    async (item: Item) => {
-      if (!voice) return;
-      if (playingIdRef.current === item.id) {
-        stopAudio();
-        return;
-      }
-      stopAudio();
-      setTtsState((s) => ({ ...s, [item.id]: "loading" }));
-      try {
-        const res = await authFetch("/api/tts", {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ text: item.sentence, voice_id: voice.id }),
-        });
-        if (!res.ok) throw new Error(await res.text());
-        const blob = await res.blob();
-        const url = URL.createObjectURL(blob);
-        const audio = new Audio(url);
-        audioRef.current = audio;
-        playingIdRef.current = item.id;
-        setTtsState((s) => ({ ...s, [item.id]: "playing" }));
-        audio.onended = () => {
-          URL.revokeObjectURL(url);
-          if (playingIdRef.current === item.id) {
-            playingIdRef.current = null;
-            audioRef.current = null;
-            setTtsState((s) => ({ ...s, [item.id]: "idle" }));
-          }
-        };
-        audio.onerror = () => {
-          URL.revokeObjectURL(url);
-          playingIdRef.current = null;
-          audioRef.current = null;
-          setTtsState((s) => ({ ...s, [item.id]: "idle" }));
-        };
-        await audio.play();
-      } catch (err) {
-        if (playingIdRef.current === item.id) {
-          playingIdRef.current = null;
-          audioRef.current = null;
-        }
-        setTtsState((s) => ({ ...s, [item.id]: "idle" }));
-        setError(ttsErrorMessage(err, t.errorTTS, lang));
-      }
-    },
-    [voice, stopAudio, t, lang],
-  );
-
   const last = items[items.length - 1];
   const lastEditing = last ? editing[last.id] !== undefined : false;
-  const lastState = last ? ttsState[last.id] ?? "idle" : "idle";
+  const lastState = last ? (speech.ttsState[last.id] ?? "idle") : "idle";
   const history = items.slice(0, -1).reverse();
 
   return (
     <div className="flex min-h-screen flex-col">
       <AppHeader
-        voiceName={voice?.name}
-        voiceFailed={voiceFailed}
+        voiceName={speech.voiceName}
+        voiceFailed={speech.voiceFailed}
         voiceLabel={lang === "fr" ? "Voix" : "Voice"}
         unavailableLabel={t.voiceUnavailable}
       />
@@ -372,15 +294,20 @@ function DirePage() {
                       <span className="inline-block rotate-180">{lang === "fr" ? "Plein écran" : "Full screen"}</span>
                     </button>
                     <button type="button" className="btn btn-secondary" onClick={() => startEdit(last)}>{t.edit}</button>
-                    {voice && (
+                    {speech.canSpeak && (
                       <button
                         type="button"
-                        onClick={() => void playTTS(last)}
+                        onClick={() => void speech.play(last.id, last.sentence)}
                         disabled={lastState === "loading"}
                         className={`btn btn-primary min-h-[68px] px-8 text-[22px] ${lastState === "playing" ? "pulse-gold" : ""}`}
                       >
                         {lastState === "loading" ? (
-                          <><span className="spinner" /> {t.synth}</>
+                          <>
+                            <span className="spinner" />{" "}
+                            {speech.download === null
+                              ? t.synth
+                              : `${t.download} ${Math.round(speech.download * 100)} %`}
+                          </>
                         ) : lastState === "playing" ? (
                           t.stop
                         ) : (
@@ -410,11 +337,11 @@ function DirePage() {
                 <li key={item.id}>
                   <button
                     type="button"
-                    onClick={() => void playTTS(item)}
+                    onClick={() => void speech.play(item.id, item.sentence)}
                     className="w-full rounded-2xl border-2 bg-card px-4 py-3 text-left text-[17px]"
                     aria-label={`${lang === "fr" ? "Lire" : "Read"} : ${item.sentence}`}
                   >
-                    {(ttsState[item.id] ?? "idle") === "playing" ? "■ " : "▸ "}
+                    {(speech.ttsState[item.id] ?? "idle") === "playing" ? "■ " : "▸ "}
                     {item.sentence}
                   </button>
                 </li>

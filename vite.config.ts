@@ -12,4 +12,7 @@ export default defineConfig({
   tanstackStart: {
     server: { entry: "server" },
   },
+  // phonon-tts finds its worker and wasm files next to itself, which dev pre-bundling moves away.
+  // Its worker is an ES module that imports its wasm build on demand.
+  vite: { optimizeDeps: { exclude: ["phonon-tts"] }, worker: { format: "es" } },
 });

@@ -1,8 +1,16 @@
+import { cloneVoicePath } from "@/lib/phonon-config";
 import type { UserSettings } from "@/lib/server-user";
 
 const GRADIUM_API = "https://eu.api.gradium.ai/api";
 
-type ActiveVoice = { provider: "elevenlabs" | "gradium"; key: string; voiceId: string };
+type CloudVoice = { provider: "elevenlabs" | "gradium"; key: string; voiceId: string };
+
+/** Speaks in the browser: no key, and `voiceId` is "", "clone" or a catalog voice. */
+type PhononVoice = {
+  provider: "phonon";
+  voiceId: string;
+  clone: { id: string; name: string; path: string } | null;
+};
 
 export type LibraryVoice = {
   id: string;
@@ -12,15 +20,31 @@ export type LibraryVoice = {
   own: boolean;
 };
 
-export function activeVoice(settings: UserSettings | null): ActiveVoice | null {
+/** A cloud voice once its key and voice are both set; until then Phonon, which needs neither. */
+export function activeVoice(settings: UserSettings | null): CloudVoice | PhononVoice {
   if (settings?.voice_provider === "gradium") {
     const key = settings.gradium_key?.trim();
     const voiceId = settings.gradium_voice_id?.trim();
-    return key && voiceId ? { provider: "gradium", key, voiceId } : null;
+    if (key && voiceId) return { provider: "gradium", key, voiceId };
   }
-  const key = settings?.elevenlabs_key?.trim();
-  const voiceId = settings?.voice_id?.trim();
-  return key && voiceId ? { provider: "elevenlabs", key, voiceId } : null;
+  if (settings?.voice_provider === "elevenlabs") {
+    const key = settings.elevenlabs_key?.trim();
+    const voiceId = settings.voice_id?.trim();
+    if (key && voiceId) return { provider: "elevenlabs", key, voiceId };
+  }
+  const cloneId = settings?.phonon_clone_id ?? "";
+  return {
+    provider: "phonon",
+    voiceId: settings?.phonon_voice_id ?? "",
+    clone:
+      settings && cloneId
+        ? {
+            id: cloneId,
+            name: settings.phonon_clone_name || "Ma voix",
+            path: cloneVoicePath(settings.user_id, cloneId),
+          }
+        : null,
+  };
 }
 
 /** Gradium catalog (Kyutai voices) plus the caller's own clones, which Gradium lists first. */
@@ -92,7 +116,7 @@ export async function createGradiumVoice(
   return { error: "upstream_error", status: 502 };
 }
 
-export async function voiceName(voice: ActiveVoice): Promise<string | null> {
+export async function voiceName(voice: CloudVoice): Promise<string | null> {
   if (voice.provider === "gradium") {
     const r = await fetch(`${GRADIUM_API}/voices/${encodeURIComponent(voice.voiceId)}`, {
       headers: { "x-api-key": voice.key },
@@ -147,7 +171,7 @@ function audio(body: ArrayBuffer, contentType: string) {
   });
 }
 
-export async function synthesize(voice: ActiveVoice, text: string): Promise<Response> {
+export async function synthesize(voice: CloudVoice, text: string): Promise<Response> {
   if (voice.provider === "gradium") {
     const upstream = await fetch(`${GRADIUM_API}/speech/tts`, {
       method: "POST",

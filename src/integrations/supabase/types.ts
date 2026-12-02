@@ -50,6 +50,9 @@ export type Database = {
           elevenlabs_key: string
           gradium_key: string
           gradium_voice_id: string
+          phonon_clone_id: string
+          phonon_clone_name: string
+          phonon_voice_id: string
           reader_rotated: boolean
           reader_scale: number
           updated_at: string
@@ -65,6 +68,9 @@ export type Database = {
           elevenlabs_key?: string
           gradium_key?: string
           gradium_voice_id?: string
+          phonon_clone_id?: string
+          phonon_clone_name?: string
+          phonon_voice_id?: string
           reader_rotated?: boolean
           reader_scale?: number
           updated_at?: string
@@ -80,6 +86,9 @@ export type Database = {
           elevenlabs_key?: string
           gradium_key?: string
           gradium_voice_id?: string
+          phonon_clone_id?: string
+          phonon_clone_name?: string
+          phonon_voice_id?: string
           reader_rotated?: boolean
           reader_scale?: number
           updated_at?: string

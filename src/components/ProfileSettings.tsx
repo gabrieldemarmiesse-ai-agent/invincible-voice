@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { authFetch } from "@/lib/auth-fetch";
+import { phononCatalog, type CatalogVoice, type PhononChoice } from "@/lib/phonon";
+import { PHONON_CLONE, PHONON_DEFAULT_VOICES, cloneVoicePath } from "@/lib/phonon-config";
 import { recordWav } from "@/lib/record-wav";
 
 type Form = {
@@ -9,9 +11,12 @@ type Form = {
   voice_provider: string;
   voice_id: string;
   gradium_voice_id: string;
+  phonon_voice_id: string;
   ai_provider: string;
   reader_rotated: boolean;
 };
+
+type Created = { voice: LibraryVoice; clone?: NonNullable<PhononChoice["clone"]> };
 
 type LibraryVoice = {
   id: string;
@@ -73,9 +78,10 @@ export function ProfileSettings() {
   const [form, setForm] = useState<Form>({
     display_name: "",
     bio: "",
-    voice_provider: "elevenlabs",
+    voice_provider: "phonon",
     voice_id: "",
     gradium_voice_id: "",
+    phonon_voice_id: "",
     ai_provider: "anthropic",
     reader_rotated: true,
   });
@@ -87,6 +93,8 @@ export function ProfileSettings() {
   const [gradiumKey, setGradiumKey] = useState("");
   const [library, setLibrary] = useState<LibraryVoice[] | "loading" | "error" | null>(null);
   const [libraryVersion, setLibraryVersion] = useState(0);
+  const [phononClone, setPhononClone] = useState<PhononChoice["clone"]>(null);
+  const [catalog, setCatalog] = useState<CatalogVoice[] | "error" | null>(null);
   const [status, setStatus] = useState<string | null>(null);
 
   useEffect(() => {
@@ -96,15 +104,28 @@ export function ProfileSettings() {
       setUserId(data.user.id);
       const { data: s } = await supabase.from("user_settings").select("*").maybeSingle();
       if (s) {
+        // As the server does: a cloud voice speaks only once its key and voice are both set.
+        const cloudReady =
+          s.voice_provider === "gradium"
+            ? s.gradium_key && s.gradium_voice_id
+            : s.voice_provider === "elevenlabs" && s.elevenlabs_key && s.voice_id;
         setForm({
           display_name: s.display_name,
           bio: s.bio,
-          voice_provider: s.voice_provider,
+          voice_provider: cloudReady ? s.voice_provider : "phonon",
           voice_id: s.voice_id,
           gradium_voice_id: s.gradium_voice_id,
+          phonon_voice_id: s.phonon_voice_id ?? "",
           ai_provider: s.ai_provider,
           reader_rotated: s.reader_rotated,
         });
+        if (s.phonon_clone_id) {
+          setPhononClone({
+            id: s.phonon_clone_id,
+            name: s.phonon_clone_name || "Ma voix",
+            path: cloneVoicePath(s.user_id, s.phonon_clone_id),
+          });
+        }
         setHasAiKey(!!s.ai_key);
         setHasElKey(!!s.elevenlabs_key);
         setHasGradiumKey(!!s.gradium_key);
@@ -131,6 +152,23 @@ export function ProfileSettings() {
       cancelled = true;
     };
   }, [showLibrary, libraryVersion]);
+
+  const showCatalog = form.voice_provider === "phonon";
+  useEffect(() => {
+    if (!showCatalog) return;
+    let cancelled = false;
+    phononCatalog().then(
+      (voices) => {
+        if (!cancelled) setCatalog(voices);
+      },
+      () => {
+        if (!cancelled) setCatalog("error");
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [showCatalog]);
 
   const save = async () => {
     if (!userId) return;
@@ -176,6 +214,13 @@ export function ProfileSettings() {
     setStatus(
       error ? "Voix créée. Cliquez sur Enregistrer pour la garder." : "Voix créée et choisie ✓",
     );
+  };
+
+  // The route has already saved the new voice as the one that speaks.
+  const phononVoiceCreated = (clone: PhononChoice["clone"]) => {
+    setPhononClone(clone);
+    setForm((f) => ({ ...f, voice_provider: "phonon", phonon_voice_id: PHONON_CLONE }));
+    setStatus("Voix créée et choisie ✓");
   };
 
   return (
@@ -224,11 +269,33 @@ export function ProfileSettings() {
             value={form.voice_provider}
             onChange={(e) => set("voice_provider", e.target.value)}
           >
+            <option value="phonon">Phonon (sur cet appareil, sans clé)</option>
             <option value="elevenlabs">ElevenLabs</option>
             <option value="gradium">Kyutai (Gradium)</option>
           </select>
         </Field>
-        {form.voice_provider === "gradium" ? (
+        {form.voice_provider === "phonon" ? (
+          <>
+            <p className="text-[15px]" style={{ color: "var(--muted)" }}>
+              La voix est générée sur votre appareil : aucune clé à fournir, aucune limite de
+              longueur. À la première lecture, l'appareil télécharge la voix (environ 75 Mo), puis
+              la garde.
+            </p>
+            <PhononVoicePicker
+              catalog={catalog}
+              clone={phononClone}
+              value={form.phonon_voice_id}
+              onChange={(id) => set("phonon_voice_id", id)}
+            />
+            <CreateVoice
+              endpoint="/api/phonon-voice"
+              label={phononClone ? "Remplacer ma voix" : "Créer ma voix"}
+              note="L'enregistrement est envoyé à Gradium pour créer la voix, puis conservé dans votre compte : vous retrouvez votre voix sur tous vos appareils."
+              defaultName={form.display_name.trim() || "Ma voix"}
+              onCreated={(created) => phononVoiceCreated(created.clone ?? null)}
+            />
+          </>
+        ) : form.voice_provider === "gradium" ? (
           <>
             <Field
               label="Ma clé Gradium"
@@ -266,9 +333,11 @@ export function ProfileSettings() {
               onChange={(id) => set("gradium_voice_id", id)}
             />
             {hasGradiumKey && Array.isArray(library) && (
-              <CreateGradiumVoice
+              <CreateVoice
+                endpoint="/api/gradium-voices"
+                label="Créer ma voix"
                 defaultName={form.display_name.trim() || "Ma voix"}
-                onCreated={(voice) => void voiceCreated(voice)}
+                onCreated={(created) => void voiceCreated(created.voice)}
               />
             )}
           </>
@@ -373,7 +442,65 @@ function GradiumVoicePicker({
   );
 }
 
+function PhononVoicePicker({
+  catalog,
+  clone,
+  value,
+  onChange,
+}: {
+  catalog: CatalogVoice[] | "error" | null;
+  clone: PhononChoice["clone"];
+  value: string;
+  onChange: (id: string) => void;
+}) {
+  const voices = Array.isArray(catalog) ? catalog : [];
+  const selected = voices.find((v) => v.id === value);
+  const known = value === "" || (value === PHONON_CLONE ? !!clone : !!selected);
+  const hint =
+    catalog === "error"
+      ? "La liste des voix n'a pas pu être chargée. Vérifiez votre connexion."
+      : (selected?.description ??
+        (clone
+          ? "Votre voix clonée est en tête de liste, sous « Ma voix »."
+          : "Pour parler avec votre propre voix, créez-la ci-dessous."));
+  return (
+    <Field label="Ma voix" hint={hint}>
+      <select
+        className={inputClass}
+        value={known ? value : ""}
+        onChange={(e) => onChange(e.target.value)}
+      >
+        <option value="">
+          Automatique ({PHONON_DEFAULT_VOICES.fr.name} en français, {PHONON_DEFAULT_VOICES.en.name}{" "}
+          en anglais)
+        </option>
+        {clone && (
+          <optgroup label="Ma voix">
+            <option value={PHONON_CLONE}>{clone.name}</option>
+          </optgroup>
+        )}
+        {LANGUAGES.map(([code, label]) => (
+          <optgroup key={code} label={label}>
+            {voices
+              .filter((v) => v.language === code)
+              .map((v) => (
+                <option key={v.id} value={v.id}>
+                  {v.name}
+                </option>
+              ))}
+          </optgroup>
+        ))}
+      </select>
+    </Field>
+  );
+}
+
 const CREATE_ERRORS: Record<string, string> = {
+  cloning_not_configured:
+    "La création de voix n'est pas disponible sur ce site pour le moment. Choisissez une voix de la liste.",
+  cloning_quota:
+    "Le site a atteint son nombre de voix créées pour ce mois-ci. Réessayez le mois prochain, ou choisissez une voix de la liste.",
+  storage_error: "Votre enregistrement n'a pas pu être conservé. Réessayez.",
   bad_audio: "Gradium n'a pas pu lire ce fichier. Essayez un autre enregistrement.",
   file_too_large: "Ce fichier dépasse 50 Mo. Choisissez un extrait plus court.",
   invalid_key: "Votre clé Gradium n'est pas valide.",
@@ -381,12 +508,18 @@ const CREATE_ERRORS: Record<string, string> = {
     "Vous avez atteint le nombre de voix permis par votre offre Gradium (6 avec l'offre gratuite). Supprimez-en une dans Gradium Studio, sur studio.gradium.ai.",
 };
 
-function CreateGradiumVoice({
+function CreateVoice({
+  endpoint,
+  label,
+  note,
   defaultName,
   onCreated,
 }: {
+  endpoint: string;
+  label: string;
+  note?: string;
   defaultName: string;
-  onCreated: (voice: LibraryVoice) => void;
+  onCreated: (created: Created) => void;
 }) {
   const [open, setOpen] = useState(false);
   const [name, setName] = useState(defaultName);
@@ -467,10 +600,10 @@ function CreateGradiumVoice({
     body.append("name", name.trim());
     body.append("language", language);
     try {
-      const r = await authFetch("/api/gradium-voices", { method: "POST", body });
-      const data = (await r.json()) as { voice?: LibraryVoice; error?: string };
+      const r = await authFetch(endpoint, { method: "POST", body });
+      const data = (await r.json()) as Partial<Created> & { error?: string };
       if (!r.ok || !data.voice) throw new Error(data.error);
-      onCreated(data.voice);
+      onCreated({ voice: data.voice, clone: data.clone });
       close();
     } catch (err) {
       setError(CREATE_ERRORS[(err as Error).message] ?? "La création a échoué. Réessayez.");
@@ -482,7 +615,7 @@ function CreateGradiumVoice({
   if (!open) {
     return (
       <button type="button" className="btn btn-secondary" onClick={() => setOpen(true)}>
-        Créer ma voix
+        {label}
       </button>
     );
   }
@@ -490,11 +623,16 @@ function CreateGradiumVoice({
   const muted = { color: "var(--muted)" };
   return (
     <div className="space-y-5 rounded-2xl border-2 p-5" style={{ borderColor: "var(--ink)" }}>
-      <h3 className="text-[20px] font-medium">Créer ma voix</h3>
+      <h3 className="text-[20px] font-medium">{label}</h3>
       <p className="text-[15px]" style={muted}>
         Enregistrez-vous au moins 10 secondes, au calme et sans autre voix. Vous pouvez aussi
         choisir un ancien enregistrement : mémo vocal, message ou vidéo.
       </p>
+      {note && (
+        <p className="text-[15px]" style={muted}>
+          {note}
+        </p>
+      )}
       <div className="flex flex-wrap items-center gap-3">
         {recording ? (
           <button type="button" className="btn btn-say" onClick={() => void stopRecording()}>

@@ -15,6 +15,13 @@
       "when": 1795596422992,
       "tag": "0001_add_gradium_voice_settings",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796230843118,
+      "tag": "0002_phonon_on_device_voice",
+      "breakpoints": true
     }
   ]
 }

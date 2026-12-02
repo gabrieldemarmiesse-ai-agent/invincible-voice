@@ -12,5 +12,6 @@
 - [x] Guide + PDF : souligner au début que ça fonctionne sur téléphone, tablette et ordinateur
 - [x] Guide + PDF : souligner la possibilité de dicter une question au micro
 - [x] Guide + PDF : mettre à jour le mode d'emploi (voix Kyutai gratuite avec extrait de 10 secondes, studio.gradium.ai)
+- [x] Voix Phonon générée sur l'appareil, sans clé : lecture dès les premiers mots, voix clonée conservée dans le compte
 - [x] SEO : ajouter l'icône du site et vérifier son affichage
 - [x] SEO : rendre le site visible aux moteurs de recherche, avec sitemap, tout en excluant les réglages personnels

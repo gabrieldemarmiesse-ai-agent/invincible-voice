@@ -11,7 +11,7 @@ export const Route = createFileRoute("/api/tts")({
         const ctx = await getUserContext(request);
         if (ctx instanceof Response) return ctx;
         const voice = activeVoice(ctx.settings);
-        if (!voice) return new Response("no_voice", { status: 400 });
+        if (voice.provider === "phonon") return new Response("on_device_voice", { status: 400 });
 
         let body: { text?: string };
         try {
